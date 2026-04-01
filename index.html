@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 이미지 판별 퀴즈</title>
+  <style>
+    :root {
+      --bg:#f7f6f2; --surface:#ffffff; --surface2:#f1efe9; --text:#1f1d18; --muted:#6e6a61;
+      --primary:#01696f; --primary2:#0c4e54; --border:#ddd8cf; --good:#2f7d32; --bad:#b23a48;
+      --shadow:0 10px 30px rgba(0,0,0,.08); --radius:18px;
+    }
+    [data-theme="dark"] {
+      --bg:#141311; --surface:#1d1b18; --surface2:#26231f; --text:#f1eee7; --muted:#b1aba0;
+      --primary:#5eb2b8; --primary2:#7fcbd0; --border:#3a352d; --good:#7fd38b; --bad:#ff8b98;
+      --shadow:0 10px 30px rgba(0,0,0,.28);
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:linear-gradient(180deg,var(--bg),var(--surface2)); color:var(--text);
+      line-height:1.5;
+    }
+    .wrap { max-width:980px; margin:0 auto; padding:24px; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:24px; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .logo { width:38px; height:38px; border-radius:12px; background:var(--primary); display:grid; place-items:center; color:white; font-weight:800; }
+    .toggle { border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:999px; padding:10px 14px; cursor:pointer; }
+    .hero, .quiz, .result { background:color-mix(in srgb, var(--surface) 88%, transparent); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); }
+    .hero { padding:28px; margin-bottom:20px; }
+    h1 { margin:0 0 10px; font-size:clamp(30px,4vw,52px); line-height:1.08; }
+    p { margin:0; color:var(--muted); }
+    .meta { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+    .chip { padding:8px 12px; border-radius:999px; background:var(--surface2); border:1px solid var(--border); color:var(--text); font-size:14px; }
+    .quiz { padding:22px; }
+    .question { display:none; }
+    .question.active { display:block; }
+    .progress { display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; gap:16px; }
+    .bar { flex:1; height:10px; border-radius:999px; background:var(--surface2); overflow:hidden; }
+    .fill { height:100%; width:10%; background:linear-gradient(90deg,var(--primary),var(--primary2)); transition:width .25s ease; }
+    .image-box { margin:18px 0; border-radius:16px; overflow:hidden; border:1px solid var(--border); background:var(--surface2); }
+    .image-box img { display:block; width:100%; aspect-ratio: 16 / 10; object-fit:cover; }
+    .choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:16px; }
+    .choice { border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:14px; padding:16px; cursor:pointer; text-align:left; font-size:16px; }
+    .choice.selected { border-color:var(--primary); box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+    .nav { display:flex; justify-content:space-between; gap:12px; margin-top:18px; }
+    .btn { border:none; border-radius:14px; padding:14px 18px; font-size:15px; cursor:pointer; }
+    .btn.primary { background:var(--primary); color:white; }
+    .btn.secondary { background:var(--surface2); color:var(--text); border:1px solid var(--border); }
+    .btn:disabled { opacity:.45; cursor:not-allowed; }
+    .result { display:none; margin-top:20px; padding:24px; }
+    .score { font-size:56px; font-weight:800; margin:10px 0 6px; }
+    .review { margin-top:16px; display:grid; gap:12px; }
+    .item { border:1px solid var(--border); border-radius:14px; padding:14px; background:var(--surface); }
+    .ok { color:var(--good); font-weight:700; }
+    .no { color:var(--bad); font-weight:700; }
+    .small { font-size:14px; color:var(--muted); }
+    @media (max-width:700px){ .choices{grid-template-columns:1fr;} .topbar{align-items:flex-start; flex-direction:column;} .score{font-size:44px;} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">AI</div>
+        <div>
+          <div style="font-weight:800;">AI 이미지 감별 퀴즈</div>
+          <div class="small">10장 보고 AI 생성인지 실제 사진인지 맞히는 형식</div>
+        </div>
+      </div>
+      <button class="toggle" id="themeToggle" aria-label="테마 전환">다크 모드</button>
+    </div>
+
+    <section class="hero">
+      <h1>사진 10장으로<br>AI 감별 감각 테스트</h1>
+      <p>실제 사진과 AI 생성 이미지를 섞어 놓고, 사용자가 한 장씩 보고 정답을 고르면 마지막에 점수를 계산하는 방식입니다.</p>
+      <div class="meta">
+        <div class="chip">총 10문항</div>
+        <div class="chip">2지선다: AI / 실제</div>
+        <div class="chip">즉시 점수 계산</div>
+      </div>
+    </section>
+
+    <section class="quiz">
+      <div class="progress">
+        <strong id="progressText">1 / 10</strong>
+        <div class="bar"><div class="fill" id="progressFill"></div></div>
+      </div>
+      <div id="questions"></div>
+      <div class="nav">
+        <button class="btn secondary" id="prevBtn">이전</button>
+        <button class="btn primary" id="nextBtn">다음</button>
+      </div>
+    </section>
+
+    <section class="result" id="result">
+      <div class="small">결과</div>
+      <div class="score" id="scoreText">0 / 10</div>
+      <p id="scoreDesc"></p>
+      <div class="review" id="review"></div>
+    </section>
+  </div>
+
+  <script>
+    const data = [
+      {img:'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=1200&q=80', answer:'real', title:'문항 1'},
+      {img:'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80', answer:'real', title:'문항 2'},
+      {img:'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80', answer:'real', title:'문항 3'},
+      {img:'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=1200&q=80', answer:'real', title:'문항 4'},
+      {img:'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=1200&q=80', answer:'real', title:'문항 5'},
+      {img:'https://picsum.photos/seed/aigenerated1/1200/750', answer:'ai', title:'문항 6'},
+      {img:'https://picsum.photos/seed/aigenerated2/1200/750', answer:'ai', title:'문항 7'},
+      {img:'https://picsum.photos/seed/aigenerated3/1200/750', answer:'ai', title:'문항 8'},
+      {img:'https://picsum.photos/seed/aigenerated4/1200/750', answer:'ai', title:'문항 9'},
+      {img:'https://picsum.photos/seed/aigenerated5/1200/750', answer:'ai', title:'문항 10'}
+    ].sort(() => Math.random() - 0.5);
+
+    const questionsEl = document.getElementById('questions');
+    const progressText = document.getElementById('progressText');
+    const progressFill = document.getElementById('progressFill');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const resultEl = document.getElementById('result');
+    const reviewEl = document.getElementById('review');
+    const scoreText = document.getElementById('scoreText');
+    const scoreDesc = document.getElementById('scoreDesc');
+    const themeToggle = document.getElementById('themeToggle');
+
+    let current = 0;
+    const picks = Array(data.length).fill(null);
+
+    function renderQuestions(){
+      questionsEl.innerHTML = data.map((q, i) => `
+        <article class="question ${i===0?'active':''}" data-index="${i}">
+          <div class="small">${q.title}</div>
+          <div class="image-box">
+            <img src="${q.img}" alt="퀴즈 이미지 ${i+1}" loading="lazy" width="1200" height="750">
+          </div>
+          <div class="choices">
+            <button class="choice ${picks[i]==='ai'?'selected':''}" data-value="ai">이건 AI 생성 이미지다</button>
+            <button class="choice ${picks[i]==='real'?'selected':''}" data-value="real">이건 실제 사진이다</button>
+          </div>
+        </article>
+      `).join('');
+
+      questionsEl.querySelectorAll('.question').forEach((qEl, idx) => {
+        qEl.querySelectorAll('.choice').forEach(btn => {
+          btn.addEventListener('click', () => {
+            picks[idx] = btn.dataset.value;
+            qEl.querySelectorAll('.choice').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            updateNav();
+          });
+        });
+      });
+    }
+
+    function showQuestion(idx){
+      document.querySelectorAll('.question').forEach((el, i) => el.classList.toggle('active', i===idx));
+      current = idx;
+      progressText.textContent = `${idx+1} / ${data.length}`;
+      progressFill.style.width = `${((idx+1)/data.length)*100}%`;
+      prevBtn.disabled = idx===0;
+      nextBtn.textContent = idx===data.length-1 ? '제출하기' : '다음';
+      updateNav();
+      window.scrollTo({top:0, behavior:'smooth'});
+    }
+
+    function updateNav(){
+      nextBtn.disabled = picks[current] === null;
+    }
+
+    function finishQuiz(){
+      const correct = picks.reduce((sum, pick, i) => sum + (pick === data[i].answer ? 1 : 0), 0);
+      scoreText.textContent = `${correct} / ${data.length}`;
+      let desc = '보통 수준입니다. 얼굴, 손, 텍스처, 반사, 배경 일관성을 더 보면 정확도가 올라갑니다.';
+      if (correct >= 8) desc = '상당히 잘 맞혔습니다. AI 이미지의 미세한 부자연스러움을 잘 잡는 편입니다.';
+      else if (correct <= 4) desc = '생각보다 어렵죠. 최근 생성 모델이 좋아져서 감별이 점점 더 어려워지고 있습니다.';
+      scoreDesc.textContent = desc;
+      reviewEl.innerHTML = data.map((q, i) => {
+        const ok = picks[i] === q.answer;
+        const label = q.answer === 'ai' ? '정답: AI 생성' : '정답: 실제 사진';
+        const user = picks[i] === 'ai' ? '내 답: AI 생성' : '내 답: 실제 사진';
+        return `<div class="item"><div class="${ok ? 'ok' : 'no'}">${ok ? '정답' : '오답'}</div><div>${user}</div><div class="small">${label}</div></div>`;
+      }).join('');
+      resultEl.style.display = 'block';
+      resultEl.scrollIntoView({behavior:'smooth', block:'start'});
+    }
+
+    prevBtn.addEventListener('click', () => { if (current > 0) showQuestion(current - 1); });
+    nextBtn.addEventListener('click', () => {
+      if (picks[current] === null) return;
+      if (current === data.length - 1) finishQuiz();
+      else showQuestion(current + 1);
+    });
+
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (prefersDark) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+      themeToggle.textContent = '라이트 모드';
+    }
+    themeToggle.addEventListener('click', () => {
+      const html = document.documentElement;
+      const dark = html.getAttribute('data-theme') === 'dark';
+      html.setAttribute('data-theme', dark ? 'light' : 'dark');
+      themeToggle.textContent = dark ? '다크 모드' : '라이트 모드';
+    });
+
+    renderQuestions();
+    showQuestion(0);
+  </script>
+</body>
+</html>
